@@ -1,0 +1,21 @@
+# 環境變數（含 Firebase 設定與 API Keys，嚴禁上傳）
+.env.local
+.env.*.local
+
+# 相依套件與建置產物
+node_modules/
+dist/
+
+# Firebase
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+
+# 編輯器與系統檔
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
