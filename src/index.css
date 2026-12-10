@@ -1,0 +1,257 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-abyss: #020b1a;
+  --color-deep: #04152e;
+  --color-tide: #0a2742;
+  --color-glow: #5ee7ff;
+  --color-polyp: #ff7eb6;
+  --font-sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 600px at 50% -200px, #0c3a5e 0%, transparent 60%),
+    linear-gradient(180deg, #04152e 0%, #020b1a 55%, #01060f 100%);
+  background-attachment: fixed;
+  color: #e6f6ff;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 半透明的玻璃卡片 */
+.glass {
+  background: rgba(10, 39, 66, 0.45);
+  border: 1px solid rgba(94, 231, 255, 0.1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 9999px;
+  padding: 0.55rem 1.1rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: transform 0.12s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.btn-primary {
+  background: linear-gradient(135deg, #3ee6c1, #5ee7ff);
+  color: #02192b;
+  box-shadow: 0 0 18px rgba(94, 231, 255, 0.35);
+}
+.btn-ghost {
+  background: rgba(94, 231, 255, 0.08);
+  color: #c9f3ff;
+  border: 1px solid rgba(94, 231, 255, 0.15);
+}
+.btn-danger {
+  background: rgba(255, 92, 138, 0.15);
+  color: #ffb3c7;
+  border: 1px solid rgba(255, 92, 138, 0.3);
+}
+
+.field {
+  width: 100%;
+  border-radius: 0.85rem;
+  background: rgba(2, 11, 26, 0.6);
+  border: 1px solid rgba(94, 231, 255, 0.18);
+  padding: 0.6rem 0.8rem;
+  color: #e6f6ff;
+  outline: none;
+}
+.field:focus {
+  border-color: rgba(94, 231, 255, 0.55);
+  box-shadow: 0 0 0 3px rgba(94, 231, 255, 0.12);
+}
+.field::placeholder {
+  color: rgba(201, 243, 255, 0.35);
+}
+
+.chip {
+  border-radius: 9999px;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8rem;
+  border: 1px solid rgba(94, 231, 255, 0.18);
+  color: #c9f3ff;
+  background: transparent;
+}
+.chip[aria-pressed='true'] {
+  background: rgba(94, 231, 255, 0.18);
+  border-color: rgba(94, 231, 255, 0.6);
+  color: #fff;
+}
+
+.reef-btn {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  background: rgba(2, 11, 26, 0.65);
+  border: 1px solid rgba(94, 231, 255, 0.25);
+  color: #c9f3ff;
+  font-size: 1rem;
+}
+
+.reef-scroller {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(94, 231, 255, 0.25) transparent;
+}
+
+/* ───── 礁的動畫 ───── */
+.coral-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: sway 6s ease-in-out infinite alternate;
+}
+@keyframes sway {
+  from {
+    transform: rotate(-1.6deg);
+  }
+  to {
+    transform: rotate(1.6deg);
+  }
+}
+
+.coral-grow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: grow 1.2s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes grow {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+    filter: brightness(2.5);
+  }
+  60% {
+    opacity: 1;
+    filter: brightness(2);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.coral-bud {
+  animation: bud 2.4s ease-in-out infinite;
+}
+@keyframes bud {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.reef-ray {
+  animation: ray 9s ease-in-out infinite alternate;
+}
+@keyframes ray {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.reef-plankton {
+  animation: plankton 8s ease-in-out infinite;
+}
+@keyframes plankton {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-14px);
+  }
+}
+
+.fish-swim {
+  animation: swim 25s linear infinite;
+}
+@keyframes swim {
+  from {
+    transform: translateX(-30px);
+  }
+  to {
+    transform: translateX(var(--swim));
+  }
+}
+.fish-enter {
+  animation: enter 2.5s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes enter {
+  from {
+    transform: translateX(-40px);
+  }
+  to {
+    transform: translateX(calc(var(--swim) * 0.45));
+  }
+}
+
+/* 番茄鐘的氣泡 */
+.bubble {
+  position: absolute;
+  bottom: -20px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.7), rgba(94, 231, 255, 0.15) 60%, transparent 70%);
+  border: 1px solid rgba(201, 243, 255, 0.35);
+  animation: rise linear infinite;
+}
+@keyframes rise {
+  from {
+    transform: translateY(0) translateX(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-420px) translateX(12px);
+    opacity: 0;
+  }
+}
+
+.pop-in {
+  animation: popin 0.25s ease-out both;
+}
+@keyframes popin {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coral-sway,
+  .reef-ray,
+  .reef-plankton,
+  .fish-swim,
+  .bubble {
+    animation: none !important;
+  }
+}
