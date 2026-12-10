@@ -1,0 +1,274 @@
+rules_version = '2';
+
+// Reeflight 安全規則：所有規則都在這裡強制執行，前端的檢查只是為了使用者體驗。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ───────── 共用函式 ─────────
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMe(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isFriendOf(owner) {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(owner)/friends/$(request.auth.uid));
+    }
+
+    // 只動到這些欄位
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // 本地日期字串 YYYY-MM-DD 轉成 UTC 午夜的時間戳
+    function dateOf(s) {
+      return timestamp.date(int(s.split('-')[0]), int(s.split('-')[1]), int(s.split('-')[2]));
+    }
+
+    function isDateString(s) {
+      return s is string && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // 補打卡範圍：今天加上前 7 天，前後各多 1 天的時區誤差
+    function inBackfillRange(s) {
+      return isDateString(s)
+        && dateOf(s) >= request.time - duration.value(9, 'd')
+        && dateOf(s) <= request.time + duration.value(2, 'd');
+    }
+
+    // 鼓勵小魚的日期必須是「今天」（允許時區誤差）
+    function isAboutToday(s) {
+      return isDateString(s)
+        && dateOf(s) >= request.time - duration.value(2, 'd')
+        && dateOf(s) <= request.time + duration.value(2, 'd');
+    }
+
+    function requestPath(from, to) {
+      return /databases/$(database)/documents/friendRequests/$(from + '_' + to);
+    }
+
+    // 收件人 to 正在接受 from 的邀請（批次寫入中，邀請從 pending 變成 accepted）
+    function accepting(from, to) {
+      return request.auth.uid == to
+        && exists(requestPath(from, to))
+        && get(requestPath(from, to)).data.status == 'pending'
+        && getAfter(requestPath(from, to)).data.status == 'accepted';
+    }
+
+    function friendPath(owner, fid) {
+      return /databases/$(database)/documents/users/$(owner)/friends/$(fid);
+    }
+
+    // ───────── 使用者私人資料 ─────────
+
+    match /users/{uid} {
+      // 好友代碼、分享設定：只有本人
+      allow read: if isMe(uid);
+      allow create: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['friendCode', 'shareEnabled', 'shareId', 'createdAt'])
+        && request.resource.data.shareEnabled == false;
+      allow update: if isMe(uid)
+        && onlyChanges(['friendCode', 'shareEnabled', 'shareId']);
+
+      match /habits/{id} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.kind in ['check', 'count']
+          && request.resource.data.privacy in ['private', 'friends', 'public']
+          && request.resource.data.status in ['active', 'archived']
+          && isDateString(request.resource.data.createdDate);
+      }
+
+      match /checkins/{id} {
+        allow read: if isMe(uid);
+        // 文件 ID 必須是「習慣 ID_日期」，日期要在補打卡範圍內
+        allow create, update: if isMe(uid)
+          && id == request.resource.data.habitId + '_' + request.resource.data.date
+          && inBackfillRange(request.resource.data.date)
+          && request.resource.data.count is int
+          && request.resource.data.count > 0
+          && request.resource.data.count <= 999;
+        // 在範圍內可以刪除；習慣已經被刪除時，可以清掉所有舊紀錄
+        allow delete: if isMe(uid)
+          && (inBackfillRange(resource.data.date)
+              || !exists(/databases/$(database)/documents/users/$(uid)/habits/$(resource.data.habitId)));
+      }
+
+      match /tasks/{id} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid)
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 80
+          && request.resource.data.done is bool;
+      }
+
+      match /dates/{id} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40
+          && isDateString(request.resource.data.date);
+      }
+
+      match /sessions/{id} {
+        allow read, delete: if isMe(uid);
+        allow create: if isMe(uid)
+          && request.resource.data.minutes is int
+          && request.resource.data.minutes > 0
+          && request.resource.data.minutes <= 180
+          && request.resource.data.bindType in ['habit', 'task', 'none']
+          && isDateString(request.resource.data.date);
+      }
+
+      // ───────── 礁快照：本人寫，本人和好友讀 ─────────
+      match /shared/{docId} {
+        allow read: if isMe(uid) || isFriendOf(uid);
+        allow write: if isMe(uid) && docId == 'reef'
+          && (request.method == 'delete' || request.resource.data.owner == uid);
+      }
+
+      // ───────── 好友 ─────────
+      match /friends/{fid} {
+        allow read: if isMe(uid);
+        // 只能在「接受邀請」的批次寫入中建立雙方的好友文件，而且雙方都不超過 50 人
+        allow create: if signedIn()
+          && (accepting(fid, uid) || accepting(uid, fid))
+          && getAfter(/databases/$(database)/documents/profiles/$(uid)).data.friendCount <= 50
+          && getAfter(/databases/$(database)/documents/profiles/$(fid)).data.friendCount <= 50;
+        // 雙方都可以刪除（刪除好友是雙向的），而且同一個批次要把好友數量減一
+        allow delete: if (isMe(uid) || isMe(fid))
+          && getAfter(/databases/$(database)/documents/profiles/$(uid)).data.friendCount
+             == get(/databases/$(database)/documents/profiles/$(uid)).data.friendCount - 1;
+      }
+
+      // ───────── 封鎖名單 ─────────
+      match /blocks/{bid} {
+        allow read, write: if isMe(uid);
+      }
+
+      // ───────── 鼓勵小魚（放在收件人底下） ─────────
+      match /encouragements/{eid} {
+        // 收件人可以讀；寄件人可以查自己今天送過沒有
+        allow get: if isMe(uid) || (signedIn() && (resource == null || resource.data.from == request.auth.uid));
+        allow list: if isMe(uid);
+        // 只有好友能送；文件 ID 必須是「寄件人 uid_日期」，所以每人每天只能送一隻
+        allow create: if signedIn()
+          && request.resource.data.from == request.auth.uid
+          && request.auth.uid != uid
+          && isFriendOf(uid)
+          && eid == request.auth.uid + '_' + request.resource.data.date
+          && isAboutToday(request.resource.data.date)
+          && request.resource.data.message is string
+          && request.resource.data.message.size() <= 50
+          && request.resource.data.read == false
+          && request.resource.data.reported == false
+          && request.resource.data.keys().hasOnly(['from', 'message', 'date', 'createdAt', 'read', 'reported']);
+        // 只有收件人能標記已讀、檢舉、刪除
+        allow update: if isMe(uid) && onlyChanges(['read', 'reported']);
+        allow delete: if isMe(uid);
+      }
+    }
+
+    // ───────── 公開的個人資料（顯示名稱、頭像、好友數量） ─────────
+    match /profiles/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if isMe(uid)
+        && request.resource.data.friendCount == 0
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 20;
+
+      // 改名稱、頭像：只有本人，而且不能動好友數量
+      allow update: if isMe(uid)
+        && onlyChanges(['displayName', 'avatar'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 20;
+
+      // 好友數量 +1：同一個批次裡確實新增了這位好友
+      allow update: if signedIn()
+        && onlyChanges(['friendCount', 'friendRef'])
+        && request.resource.data.friendCount == resource.data.friendCount + 1
+        && request.resource.data.friendCount <= 50
+        && !exists(friendPath(uid, request.resource.data.friendRef))
+        && existsAfter(friendPath(uid, request.resource.data.friendRef))
+        && (request.auth.uid == uid || request.auth.uid == request.resource.data.friendRef);
+
+      // 好友數量 -1：同一個批次裡確實刪除了這位好友
+      allow update: if signedIn()
+        && onlyChanges(['friendCount', 'friendRef'])
+        && request.resource.data.friendCount == resource.data.friendCount - 1
+        && exists(friendPath(uid, request.resource.data.friendRef))
+        && !existsAfter(friendPath(uid, request.resource.data.friendRef))
+        && (request.auth.uid == uid || request.auth.uid == request.resource.data.friendRef);
+    }
+
+    // ───────── 好友代碼對照 ─────────
+    match /friendCodes/{code} {
+      // 只能用代碼查單一文件，不能列出全部
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid'])
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.friendCode == code;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if false;
+    }
+
+    // ───────── 好友邀請 ─────────
+    match /friendRequests/{rid} {
+      allow read: if signedIn()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+
+      // 寄出（或重新寄出）：只能用自己的身分、不能寄給自己、不能寄給封鎖自己的人、不能已經是好友
+      allow create, update: if signedIn()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && rid == request.auth.uid + '_' + request.resource.data.to
+        && (resource == null || resource.data.status != 'pending')
+        && !exists(/databases/$(database)/documents/users/$(request.resource.data.to)/blocks/$(request.auth.uid))
+        && !exists(friendPath(request.auth.uid, request.resource.data.to));
+
+      // 收件人：接受或拒絕
+      allow update: if signedIn()
+        && resource.data.to == request.auth.uid
+        && resource.data.status == 'pending'
+        && onlyChanges(['status'])
+        && (request.resource.data.status == 'declined'
+            || (request.resource.data.status == 'accepted'
+                && existsAfter(friendPath(request.auth.uid, resource.data.from))
+                && existsAfter(friendPath(resource.data.from, request.auth.uid))));
+
+      // 寄件人：取消
+      allow update: if signedIn()
+        && resource.data.from == request.auth.uid
+        && resource.data.status == 'pending'
+        && onlyChanges(['status'])
+        && request.resource.data.status == 'cancelled';
+
+      allow delete: if signedIn()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+    }
+
+    // ───────── 公開礁 ─────────
+    match /publicReefs/{shareId} {
+      allow read: if true;
+      // 只有本人能寫，而且分享必須是開啟的、代號必須是目前的代號
+      allow create, update: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && (resource == null || resource.data.owner == request.auth.uid)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.shareId == shareId
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.shareEnabled == true;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+  }
+}
