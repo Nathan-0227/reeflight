@@ -16,6 +16,7 @@ import Friends from './pages/Friends'
 import FriendReef from './pages/FriendReef'
 import Encouragements from './pages/Encouragements'
 import PublicReef from './pages/PublicReef'
+import Reef3DPage from './pages/Reef3DPage'
 
 export default function App() {
   if (!firebaseConfigured) return <MissingConfig />
@@ -51,6 +52,7 @@ function Gate() {
             <Route path="friends" element={<Friends />} />
             <Route path="friends/:uid" element={<FriendReef />} />
             <Route path="encouragements" element={<Encouragements />} />
+            <Route path="reef3d" element={<Reef3DPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Layout>

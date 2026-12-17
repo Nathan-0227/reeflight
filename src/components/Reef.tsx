@@ -47,6 +47,7 @@ export function Reef({ corals, fish, glow, visitors = [], emptyHint, compact }: 
   const [selected, setSelected] = useState<string | null>(null)
   const [selectedVisitor, setSelectedVisitor] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  const hasBg = useBackground()
 
   // 記住上一次每群珊瑚的節數，用來讓「新長出來的那一節」播放動畫
   const prevSegments = useRef<Map<string, number>>(new Map())
@@ -179,6 +180,13 @@ export function Reef({ corals, fish, glow, visitors = [], emptyHint, compact }: 
           </defs>
 
           <rect width={W} height={H} fill="url(#water)" />
+          {/* 可選的 AI 海底背景圖（public/reef-bg.jpg），確定載入成功才顯示 */}
+          {hasBg && (
+            <>
+              <image href={REEF_BG} x={0} y={0} width={W} height={H} preserveAspectRatio="xMidYMid slice" />
+              <rect width={W} height={H} fill="#020b1a" opacity={0.25} />
+            </>
+          )}
           {Array.from({ length: Math.ceil(W / 160) }, (_, i) => (
             <polygon
               key={i}
@@ -361,6 +369,38 @@ export function Reef({ corals, fish, glow, visitors = [], emptyHint, compact }: 
       )}
     </div>
   )
+}
+
+const REEF_BG = '/reef-bg.jpg'
+let bgState: boolean | null = null
+const bgListeners = new Set<(v: boolean) => void>()
+
+/** 檢查背景圖存不存在（只檢查一次，結果共用） */
+function useBackground(): boolean {
+  const [ok, setOk] = useState(bgState === true)
+  useEffect(() => {
+    if (bgState !== null) {
+      setOk(bgState)
+      return
+    }
+    bgListeners.add(setOk)
+    if (bgListeners.size === 1) {
+      const img = new Image()
+      img.onload = () => {
+        bgState = img.naturalWidth > 0
+        bgListeners.forEach((f) => f(bgState!))
+      }
+      img.onerror = () => {
+        bgState = false
+        bgListeners.forEach((f) => f(false))
+      }
+      img.src = REEF_BG
+    }
+    return () => {
+      bgListeners.delete(setOk)
+    }
+  }, [])
+  return ok
 }
 
 function Part({ part, fill, grow, petrified }: { part: CoralPart; fill: string; grow: boolean; petrified: boolean }) {

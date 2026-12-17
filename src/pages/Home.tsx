@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../data/DataProvider'
 import { setCheckIn, setTaskDone } from '../data/personal'
-import { Reef, type VisitorFish } from '../components/Reef'
+import type { VisitorFish } from '../components/Reef'
+import { ReefView } from '../components/ReefView'
 import { Empty, Section, errorText, reefToView, useToast } from '../components/ui'
 import { coralFill } from '../components/coral'
 import { addDays, canEditDate, diffDays, isScheduled, BACKFILL_DAYS, type Habit, type LocalDate } from '../engine'
@@ -56,7 +57,8 @@ export default function Home() {
 
   return (
     <div>
-      <Reef
+      <ReefView
+        fullscreenLink
         corals={coralViews}
         fish={reef.fish}
         glow={reef.glow}
