@@ -23,7 +23,7 @@ interface Props {
 /** 海底背景圖（可選）：放在 public/reef-bg.jpg，沒有就用深海漸層 */
 export const REEF_BG_URL = '/reef-bg.jpg'
 
-const S = 0.13 // 2D 座標（px）換算成 3D 單位
+const S = 0.14 // 2D 座標（px）換算成 3D 單位
 const MAX_FISH = 24
 const FISH_COLORS = [0xffe28a, 0x9ef0ff, 0xffb3c7, 0xc7f9a8]
 
@@ -57,8 +57,8 @@ function buildCoral(c: ReefCoralView, twist: number): CoralBuild {
   const glowLevel = c.petrified ? 0 : c.brightness
   const mat = new THREE.MeshStandardMaterial({
     color,
-    emissive: c.petrified ? new THREE.Color(0x000000) : new THREE.Color(coralFill(c.color, c.bleach, false)),
-    emissiveIntensity: c.petrified ? 0 : 0.08 + glowLevel * 0.22 - c.bleach * 0.05,
+    emissive: c.petrified ? new THREE.Color(0x5a5f6a) : new THREE.Color(coralFill(c.color, c.bleach, false)),
+    emissiveIntensity: c.petrified ? 0.35 : 0.08 + glowLevel * 0.22 - c.bleach * 0.05,
     roughness: c.petrified ? 1 : 0.55,
     metalness: 0,
   })
@@ -189,7 +189,7 @@ export default function Reef3D({ corals, fish, glow, visitors = [], height = 340
     const scene = new THREE.Scene()
     const waterColor = new THREE.Color(glow >= 3 ? 0x0b3352 : 0x072339)
     scene.background = waterColor
-    scene.fog = new THREE.FogExp2(waterColor, 0.016)
+    scene.fog = new THREE.FogExp2(waterColor, 0.012)
 
     // 可選的 AI 海底背景圖
     new THREE.TextureLoader().load(
@@ -204,11 +204,11 @@ export default function Reef3D({ corals, fish, glow, visitors = [], height = 340
 
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400)
     const spread = Math.max(9, Math.sqrt(corals.length) * 6.2)
-    camera.position.set(0, spread * 0.55 + 7, spread * 1.6 + 9)
+    camera.position.set(0, spread * 0.42 + 7, spread * 1.9 + 14)
 
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
-    controls.target.set(0, 5, 0)
+    controls.target.set(0, 5.5, 0)
     controls.maxPolarAngle = Math.PI * 0.49
     controls.minDistance = 6
     controls.maxDistance = spread * 4 + 30
@@ -225,28 +225,37 @@ export default function Reef3D({ corals, fish, glow, visitors = [], height = 340
     fill.position.set(0, 12, 0)
     scene.add(fill)
 
-    // 沙地（有起伏）
-    const floorGeo = new THREE.PlaneGeometry(spread * 8 + 80, spread * 8 + 80, 60, 60)
+    // 礁床：圓形、有起伏，邊緣漸漸透明，讓後面的海底背景露出來
+    const floorR = spread * 1.6 + 10
+    const floorGeo = new THREE.CircleGeometry(floorR, 72, 0, Math.PI * 2)
     floorGeo.rotateX(-Math.PI / 2)
     const pos = floorGeo.attributes.position
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i)
       const z = pos.getZ(i)
-      pos.setY(i, Math.sin(x * 0.18) * 0.35 + Math.cos(z * 0.21) * 0.3 + Math.sin((x + z) * 0.07) * 0.6 - 0.4)
+      const d = Math.hypot(x, z) / floorR
+      pos.setY(i, Math.sin(x * 0.18) * 0.35 + Math.cos(z * 0.21) * 0.3 + (1 - d * d) * 0.8 - 0.8)
     }
     floorGeo.computeVertexNormals()
-    scene.add(new THREE.Mesh(floorGeo, new THREE.MeshStandardMaterial({ color: 0x3b5670, emissive: 0x0d2238, emissiveIntensity: 0.35, roughness: 1 })))
-
-    // 從水面照下來的光柱
-    const rayMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.04 + glow * 0.008, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
-    const rays: THREE.Mesh[] = []
-    for (let i = 0; i < 5; i++) {
-      const ray = new THREE.Mesh(new THREE.ConeGeometry(2.5 + i * 0.6, 40, 16, 1, true), rayMat)
-      ray.position.set((i - 2) * spread * 0.45, 18, -spread * 0.3 + (i % 2) * 4)
-      ray.rotation.z = 0.25
-      scene.add(ray)
-      rays.push(ray)
-    }
+    const fade = document.createElement('canvas')
+    fade.width = fade.height = 128
+    const fctx = fade.getContext('2d')!
+    const grad = fctx.createRadialGradient(64, 64, 10, 64, 64, 64)
+    grad.addColorStop(0, '#fff')
+    grad.addColorStop(0.55, '#fff')
+    grad.addColorStop(1, '#000')
+    fctx.fillStyle = grad
+    fctx.fillRect(0, 0, 128, 128)
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x4a6a86,
+      emissive: 0x0d2238,
+      emissiveIntensity: 0.4,
+      roughness: 1,
+      transparent: true,
+      alphaMap: new THREE.CanvasTexture(fade),
+      depthWrite: false,
+    })
+    scene.add(new THREE.Mesh(floorGeo, floorMat))
 
     // 珊瑚：依種子放在礁上，彼此不要太擠
     const pickables: { obj: THREE.Object3D; key: string; kind: 'coral' | 'visitor' }[] = []
@@ -256,7 +265,7 @@ export default function Reef3D({ corals, fish, glow, visitors = [], height = 340
     corals.forEach((c, i) => {
       const rnd = seededRandom(c.seed)
       const angle = i * 2.399963 + rnd() * 0.5 // 黃金角
-      const radius = Math.sqrt(i + 0.6) * 5.2
+      const radius = Math.sqrt(i + 0.6) * 6.4
       const { group, parts } = buildCoral(c, rnd() * Math.PI * 2)
       group.position.set(Math.cos(angle) * radius, -0.2, Math.sin(angle) * radius)
       group.rotation.y = rnd() * Math.PI * 2
@@ -393,7 +402,6 @@ export default function Reef3D({ corals, fish, glow, visitors = [], height = 340
           if (arr[i * 3 + 1] > 22) arr[i * 3 + 1] = 0
         }
         pGeo.attributes.position.needsUpdate = true
-        rays.forEach((r, i) => ((r.material as THREE.MeshBasicMaterial).opacity = (0.04 + glow * 0.008) * (0.7 + 0.3 * Math.sin(t * 0.3 + i))))
       }
       for (const g of growing) {
         const k = Math.min(1, (now - g.start) / 1200)
@@ -431,13 +439,18 @@ export default function Reef3D({ corals, fish, glow, visitors = [], height = 340
 
   return (
     <div>
-      <div
-        ref={mount}
-        className="overflow-hidden rounded-3xl border border-cyan-300/10 bg-[#020b1a]"
-        style={{ height }}
-        role="img"
-        aria-label={`3D 珊瑚礁：${corals.length} 群珊瑚、${fish} 隻魚。拖曳可以旋轉，滾輪或雙指可以縮放。`}
-      />
+      <div className="relative">
+        <div
+          ref={mount}
+          className="overflow-hidden rounded-3xl border border-cyan-300/10 bg-[#020b1a]"
+          style={{ height }}
+          role="img"
+          aria-label={`3D 珊瑚礁：${corals.length} 群珊瑚、${fish} 隻魚。拖曳可以旋轉，滾輪或雙指可以縮放。`}
+        />
+        <p className="pointer-events-none absolute bottom-2.5 left-0 right-0 text-center text-[11px] text-cyan-50/45">
+          拖曳旋轉 · 雙指縮放 · 點珊瑚看詳細
+        </p>
+      </div>
       {sel && (
         <div className="glass mt-3 flex items-center gap-3 rounded-2xl p-3 text-sm" role="status">
           <span

@@ -91,7 +91,6 @@ export function ReefView({ corals, fish, glow, visitors, emptyHint, height = 340
           </Link>
         )}
       </div>
-      {use3d && <p className="mt-1.5 text-center text-[11px] text-cyan-100/35">拖曳旋轉 · 滾輪或雙指縮放 · 點珊瑚看詳細</p>}
     </div>
   )
 }
