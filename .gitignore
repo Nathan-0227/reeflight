@@ -19,3 +19,7 @@ ui-debug.log*
 .DS_Store
 Thumbs.db
 *.log
+
+# Firebase 管理員金鑰（絕對不要上傳）
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
